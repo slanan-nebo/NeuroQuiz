@@ -14,7 +14,22 @@
             {{ form.count.label_tag }}
             {{ form.count }}
         </div>
+        <div class="form-group">
+            <label>
+                {{ form.public }} Сделать квиз публичным
+            </label>
+            <small>Публичные квизы видны всем пользователям</small>
+        </div>
         <button type="submit" class="btn">Сгенерировать квиз</button>
+        <a href="{% url 'quiz:quiz_list' %}" class="btn">Отмена</a>
     </form>
 </div>
+
+{% if messages %}
+    {% for message in messages %}
+        <div class="card" style="margin-top: 1rem; background: {% if message.tags == 'error' %}#f8d7da{% else %}#d4edda{% endif %};">
+            {{ message }}
+        </div>
+    {% endfor %}
+{% endif %}
 {% endblock %}

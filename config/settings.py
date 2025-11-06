@@ -75,9 +75,6 @@ CHANNEL_LAYERS = {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
             "hosts": [("redis", 6379)],
-            # "socket_connect_timeout": 5,
-            # "socket_keepalive": True,
-            # "retry_on_timeout": True,
         },
     },
 }

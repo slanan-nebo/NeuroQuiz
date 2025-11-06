@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Удалить квиз - {{ quiz.name }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Удалить квиз</h2>
+    <p>Вы уверены, что хотите удалить квиз "{{ quiz.name }}"?</p>
+    <p>Это действие нельзя отменить. Все вопросы и результаты будут удалены.</p>
+    
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Удалить квиз</button>
+        <a href="{% url 'quiz:quiz_detail' quiz.pk %}" class="btn">Отмена</a>
+    </form>
+</div>
+{% endblock %}

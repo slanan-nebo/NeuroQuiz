@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Управление вопросами - {{ quiz.name }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Управление вопросами: {{ quiz.name }}</h2>
+    
+    <div style="margin-bottom: 2rem;">
+        <a href="{% url 'quiz:add_question' quiz.id %}" class="btn btn-success">
+            + Добавить вопрос
+        </a>
+        <a href="{% url 'quiz:quiz_detail' quiz.id %}" class="btn">
+            Назад к квизу
+        </a>
+    </div>
+
+    {% if questions %}
+        <div class="questions-list">
+            {% for question in questions %}
+            <div class="question-item" style="border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; border-radius: 5px;">
+                <h4>Вопрос {{ forloop.counter }}: {{ question.text }}</h4>
+                <p><strong>Время:</strong> {{ question.time_limit }} секунд</p>
+                
+                <div style="margin-left: 1rem;">
+                    <h5>Ответы:</h5>
+                    {% for answer in question.answers.all %}
+                    <div style="color: {% if answer.is_correct %}#28a745{% else %}#666{% endif %}; margin-bottom: 0.5rem;">
+                        {{ forloop.counter }}. {{ answer.text }}
+                        {% if answer.is_correct %} ✓ Правильный{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                <form method="post" action="{% url 'quiz:delete_question' quiz.id question.id %}" style="margin-top: 1rem;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger" onclick="return confirm('Удалить этот вопрос?')">
+                        Удалить вопрос
+                    </button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p>В этом квизе пока нет вопросов.</p>
+    {% endif %}
+</div>
+{% endblock %}

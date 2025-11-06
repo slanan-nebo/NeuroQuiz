@@ -3,15 +3,16 @@
 {% block content %}
 <div class="card">
     <h2>Глобальный лидерборд</h2>
+    <p>Общая сумма очков по всем пройденным квизам</p>
 
     <div class="leaderboard">
-        {% for entry in board %}
+        {% for entry in leaderboard %}
         <div class="leaderboard-item">
             <div class="leaderboard-user">
                 <span class="leaderboard-rank">#{{ forloop.counter }}</span>
-                {{ entry.user.username }} - {{ entry.quiz.name }}
+                {{ entry.user__username }}
             </div>
-            <div class="leaderboard-score">{{ entry.score }} очков</div>
+            <div class="leaderboard-score">{{ entry.total_score }} очков</div>
         </div>
         {% empty %}
         <p>Пока нет результатов в лидерборде.</p>

@@ -22,14 +22,18 @@
     </div>
 
     {% if is_creator %}
-    <div style="text-align: center; margin-top: 2rem;">
-        <a href="{% url 'game:room_start' code=room.code %}" class="btn btn-success" style="font-size: 1.2rem; padding: 1rem 2rem;">
-            🚀 Начать игру
-        </a>
-        <p style="margin-top: 1rem; color: #666;">
-            После начала игры вы попадете на страницу демонстрации вопросов
-        </p>
-    </div>
+<div style="text-align: center; margin-top: 2rem;">
+    <a href="{% url 'game:room_start' code=room.code %}" class="btn btn-success" style="font-size: 1.2rem; padding: 1rem 2rem;">
+        🚀 Начать игру
+    </a>
+    <a href="{% url 'quiz:play_quiz' room.quiz.id %}" class="btn" style="margin-left: 1rem;">
+        Пройти квиз самому
+    </a>
+    <p style="margin-top: 1rem; color: #666;">
+        После начала игры вы попадете на страницу демонстрации вопросов
+    </p>
+</div>
+
     {% else %}
     <div id="waiting-message">
         <h3>Ожидание начала игры...</h3>

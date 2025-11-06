@@ -11,7 +11,111 @@ from .forms import GenerateForm, QuizForm
 from .ai_gen import generate_quiz_json
 from apps.game.models import GameSession, PlayerAnswer
 from apps.leaderboard.models import GlobalLeaderboard
+from django.views.generic import UpdateView
+from django.contrib.auth.mixins import UserPassesTestMixin
 
+from django.views.generic import UpdateView
+from django.contrib.auth.mixins import UserPassesTestMixin
+from .forms import QuestionForm, AnswerFormSet
+
+from django.views.generic import DeleteView
+
+class QuizDeleteView(UserPassesTestMixin, DeleteView):
+    model = Quiz
+    success_url = reverse_lazy("quiz:quiz_list")
+    template_name = "quiz/quiz_confirm_delete.html"
+
+    def test_func(self):
+        quiz = self.get_object()
+        return self.request.user == quiz.author
+
+    def delete(self, request, *args, **kwargs):
+        messages.success(request, "Квиз успешно удален!")
+        return super().delete(request, *args, **kwargs)
+class QuizUpdateView(UserPassesTestMixin, UpdateView):
+    model = Quiz
+    form_class = QuizForm
+    template_name = "quiz/quiz_form.html"
+    success_url = reverse_lazy("quiz:quiz_list")
+
+    def test_func(self):
+        quiz = self.get_object()
+        return self.request.user == quiz.author
+
+    def form_valid(self, form):
+        messages.success(self.request, "Квиз успешно обновлен!")
+        return super().form_valid(form)
+
+
+@login_required
+def quiz_questions(request, pk):
+    """Управление вопросами квиза"""
+    quiz = get_object_or_404(Quiz, pk=pk)
+
+    if request.user != quiz.author:
+        messages.error(request, "Вы не можете редактировать этот квиз")
+        return redirect("quiz:quiz_detail", pk=pk)
+
+    questions = quiz.questions.all()
+
+    return render(request, "quiz/quiz_questions.html", {
+        "quiz": quiz,
+        "questions": questions
+    })
+
+
+@login_required
+def add_question(request, quiz_id):
+    """Добавление вопроса к квизу"""
+    quiz = get_object_or_404(Quiz, id=quiz_id)
+
+    if request.user != quiz.author:
+        messages.error(request, "Вы не можете редактировать этот квиз")
+        return redirect("quiz:quiz_detail", pk=quiz_id)
+
+    if request.method == "POST":
+        question_form = QuestionForm(request.POST)
+        answer_formset = AnswerFormSet(request.POST)
+
+        if question_form.is_valid() and answer_formset.is_valid():
+            question = question_form.save(commit=False)
+            question.quiz = quiz
+            question.save()
+
+            answers = answer_formset.save(commit=False)
+            for answer in answers:
+                answer.question = question
+                answer.save()
+
+            messages.success(request, "Вопрос успешно добавлен!")
+            return redirect("quiz:quiz_questions", pk=quiz_id)
+    else:
+        question_form = QuestionForm()
+        answer_formset = AnswerFormSet()
+
+    return render(request, "quiz/question_form.html", {
+        "quiz": quiz,
+        "question_form": question_form,
+        "answer_formset": answer_formset,
+        "title": "Добавить вопрос"
+    })
+
+
+@login_required
+def delete_question(request, quiz_id, question_id):
+    """Удаление вопроса"""
+    quiz = get_object_or_404(Quiz, id=quiz_id)
+    question = get_object_or_404(Question, id=question_id, quiz=quiz)
+
+    if request.user != quiz.author:
+        messages.error(request, "Вы не можете удалить этот вопрос")
+        return redirect("quiz:quiz_detail", pk=quiz_id)
+
+    if request.method == "POST":
+        question.delete()
+        messages.success(request, "Вопрос успешно удален!")
+
+    return redirect("quiz:quiz_questions", pk=quiz_id)
 def index(request):
     return redirect('quiz:quiz_list')
 
@@ -32,11 +136,16 @@ class QuizCreateView(CreateView):
     model = Quiz
     form_class = QuizForm
     template_name = "quiz/quiz_form.html"
-    success_url = reverse_lazy("quiz:quiz_list")
 
     def form_valid(self, form):
         form.instance.author = self.request.user
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        # После создания квиза перенаправляем на добавление первого вопроса
+        return redirect("quiz:add_question", quiz_id=self.object.id)
+
+    def get_success_url(self):
+        # Этот метод все еще нужен для родительского класса
+        return reverse_lazy("quiz:quiz_list")
 
 @login_required
 def quiz_generate(request):
@@ -45,6 +154,7 @@ def quiz_generate(request):
         if form.is_valid():
             topic = form.cleaned_data["topic"]
             count = form.cleaned_data["count"]
+            public = form.cleaned_data["public"]
 
             try:
                 data = generate_quiz_json(topic, count)
@@ -57,7 +167,7 @@ def quiz_generate(request):
                 name=data["name"],
                 description=data.get("description", f"Квиз по теме: {topic}"),
                 time_per_question=30,
-                public=False,
+                public=public,  # Добавлено поле публичности
             )
 
             for q_data in data["questions"]:
@@ -80,7 +190,6 @@ def quiz_generate(request):
         form = GenerateForm()
 
     return render(request, "quiz/generate.html", {"form": form})
-
 @login_required
 def play_quiz(request, pk):
     quiz = get_object_or_404(Quiz, pk=pk)

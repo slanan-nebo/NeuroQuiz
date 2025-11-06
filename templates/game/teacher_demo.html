@@ -271,7 +271,35 @@ function showNextQuestionButton() {
     // Add pulse animation to draw attention
     if (nextBtn) nextBtn.style.animation = 'pulse 2s infinite';
 }
+function showQuestionResults(results) {
+    const statsContainer = document.getElementById('answers-stats');
+    if (!statsContainer) return;
 
+    let statsHTML = `
+        <h5>Итоговая статистика:</h5>
+        <p>Всего ответов: ${results.total_players}</p>
+        <p>Правильных: ${results.correct_count}</p>
+        <p>Неправильных: ${results.incorrect_count}</p>
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: ${(results.correct_count / Math.max(results.total_players, 1)) * 100}%"></div>
+        </div>
+    `;
+
+    // Add room leaderboard
+    if (results.leaderboard && results.leaderboard.length > 0) {
+        statsHTML += `<h5>Топ игроков в комнате:</h5>`;
+        results.leaderboard.forEach((player, index) => {
+            statsHTML += `
+                <div class="answer-stat">
+                    <span>#${index + 1} ${player.username}</span>
+                    <span>${player.score} очков</span>
+                </div>
+            `;
+        });
+    }
+
+    statsContainer.innerHTML = statsHTML;
+}
 function updateAnswerStats(data) {
     const statsContainer = document.getElementById('answers-stats');
     if (!statsContainer) return;

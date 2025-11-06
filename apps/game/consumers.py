@@ -18,9 +18,9 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 await self.close(code=4001)
                 return
 
-            # Проверяем существование комнаты
-            room_exists = await self.check_room_exists()
-            if not room_exists:
+            # Проверяем существование комнаты и что пользователь является участником
+            room_accessible = await self.check_room_accessible()
+            if not room_accessible:
                 await self.close(code=4004)
                 return
 
@@ -33,7 +33,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
 
             logger.info(f"WebSocket connected for room {self.room_code}, user {self.scope['user'].username}")
 
-            # Отправляем текущее состояние комнаты
+            # Немедленно отправляем текущее состояние комнаты
             room_state = await self.get_room_state()
             await self.send_room_state(room_state)
 
@@ -41,6 +41,18 @@ class RoomConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error in WebSocket connect: {e}")
             await self.close(code=4000)
 
+    @database_sync_to_async
+    def check_room_accessible(self):
+        """Проверяет, что комната существует и пользователь является участником"""
+        from .models import Room, GameSession
+        try:
+            room = Room.objects.get(code=self.room_code, is_active=True)
+            # Проверяем, что пользователь является участником комнаты
+            user = self.scope["user"]
+            return GameSession.objects.filter(user=user, room=room).exists()
+        except Room.DoesNotExist:
+            logger.error(f"Room {self.room_code} does not exist")
+            return False
     async def disconnect(self, close_code):
         logger.info(f"WebSocket disconnected for room {self.room_code}, close code: {close_code}")
         try:
@@ -169,6 +181,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
     def save_answer(self, data):
         from .models import GameSession, PlayerAnswer, Room, RoomState
         from apps.quiz.models import Answer
+        from apps.leaderboard.models import GlobalLeaderboard, RoomLeaderboard
 
         user = self.scope["user"]
         if user.is_anonymous:
@@ -182,13 +195,14 @@ class RoomConsumer(AsyncWebsocketConsumer):
             room = Room.objects.get(code=self.room_code)
             room_state = RoomState.objects.get(room=room)
 
+            # Получаем или создаем игровую сессию
             session, created = GameSession.objects.get_or_create(
                 user=user,
                 room=room,
                 defaults={'quiz': room.quiz, 'created_at': timezone.now()}
             )
 
-            # Проверяем, не отвечал ли уже игрок
+            # Проверяем, не отвечал ли уже игрок на этот вопрос
             existing_answer = PlayerAnswer.objects.filter(
                 session=session,
                 question=answer.question
@@ -201,12 +215,11 @@ class RoomConsumer(AsyncWebsocketConsumer):
             # Рассчитываем бонусы
             question = answer.question
             time_limit = question.time_limit
-            speed_bonus = max(0, int((1 - response_time / time_limit) * 50))
+            speed_bonus = max(0, int((1 - min(response_time, time_limit) / time_limit) * 50))
 
-            # Бонус за серию
+            # Бонус за серию правильных ответов
             last_answers = PlayerAnswer.objects.filter(
-                session=session,
-                created_at__lt=timezone.now()
+                session=session
             ).order_by('-created_at')[:3]
 
             streak = 0
@@ -216,7 +229,10 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 else:
                     break
 
-            streak_bonus = streak * 25
+            streak_bonus = streak * 25 if answer.is_correct else 0
+
+            # Базовые очки за правильный ответ
+            base_score = 100 if answer.is_correct else 0
 
             # Сохраняем ответ
             player_answer = PlayerAnswer.objects.create(
@@ -225,13 +241,37 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 answer=answer,
                 is_correct=answer.is_correct,
                 response_time=response_time,
-                speed_bonus=speed_bonus if answer.is_correct else 0,
-                streak_bonus=streak_bonus if answer.is_correct else 0
+                speed_bonus=speed_bonus,
+                streak_bonus=streak_bonus
             )
 
-            # Обновляем общий счет
+            # Обновляем общий счет сессии
             session.score += player_answer.total_score
             session.save()
+
+            # Обновляем комнатный лидерборд
+            room_leaderboard, created = RoomLeaderboard.objects.update_or_create(
+                user=user,
+                room=room,
+                defaults={'score': session.score}
+            )
+
+            # Обновляем глобальный лидерборд для этого квиза
+            # Сначала получаем общий счет пользователя по этому квизу (все сессии)
+            total_quiz_score = GameSession.objects.filter(
+                user=user,
+                quiz=room.quiz,
+                room__isnull=True  # Только индивидуальные прохождения
+            ).aggregate(total_score=models.Sum('score'))['total_score'] or 0
+
+            # Добавляем очки из комнатной игры
+            total_quiz_score += session.score
+
+            global_leaderboard, created = GlobalLeaderboard.objects.update_or_create(
+                user=user,
+                quiz=room.quiz,
+                defaults={'score': total_quiz_score}
+            )
 
             logger.info(
                 f"User {user.username} answered question {question.id}, correct: {answer.is_correct}, score: {player_answer.total_score}")
@@ -244,17 +284,18 @@ class RoomConsumer(AsyncWebsocketConsumer):
                         'type': 'player_answered',
                         'player': user.username,
                         'is_correct': answer.is_correct,
-                        'total_score': player_answer.total_score
+                        'total_score': player_answer.total_score,
+                        'session_score': session.score
                     }
                 )
 
-            # Запускаем асинхронно
             import asyncio
             asyncio.create_task(send_player_answered())
 
         except Exception as e:
             logger.error(f"Error saving answer: {e}")
-
+            import traceback
+            logger.error(traceback.format_exc())
     async def player_answered(self, event):
         try:
             await self.send(text_data=json.dumps({

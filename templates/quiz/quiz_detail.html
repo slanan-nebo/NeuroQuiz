@@ -9,11 +9,20 @@
         <p><strong>Автор:</strong> {{ quiz.author.username }}</p>
         <p><strong>Количество вопросов:</strong> {{ quiz.questions.count }}</p>
         <p><strong>Время на вопрос:</strong> {{ quiz.time_per_question }} секунд</p>
+        <p><strong>Статус:</strong> {% if quiz.public %}Публичный{% else %}Приватный{% endif %}</p>
     </div>
 
-    {% if user.is_authenticated %}
-    <a href="{% url 'quiz:play_quiz' quiz.pk %}" class="btn">Начать квиз</a>
-    {% endif %}
+    <div style="margin: 1rem 0;">
+        {% if user.is_authenticated %}
+        <a href="{% url 'quiz:play_quiz' quiz.pk %}" class="btn">Начать квиз</a>
+        {% endif %}
+
+        {% if user == quiz.author %}
+        <a href="{% url 'quiz:quiz_edit' quiz.pk %}" class="btn btn-success">Редактировать квиз</a>
+        <a href="{% url 'quiz:quiz_questions' quiz.pk %}" class="btn">Управление вопросами</a>
+        <a href="{% url 'quiz:quiz_delete' quiz.pk %}" class="btn btn-danger">Удалить квиз</a>
+        {% endif %}
+    </div>
 </div>
 
 {% if quiz.questions.all %}

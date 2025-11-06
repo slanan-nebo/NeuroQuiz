@@ -341,6 +341,28 @@ def game_finished(request, code):
         "is_creator": request.user == room.creator
     })
 
+@login_required
+def quiz_leaderboard(request, quiz_id):
+    """Лидерборд по конкретному квизу"""
+    quiz = get_object_or_404(Quiz, id=quiz_id)
+
+    # Суммируем очки по всем сессиям этого квиза
+    from django.db.models import Sum
+    from apps.game.models import GameSession
+
+    leaderboard = GameSession.objects.filter(
+        quiz=quiz,
+        room__isnull=True
+    ).values(
+        'user__username'
+    ).annotate(
+        total_score=Sum('score')
+    ).order_by('-total_score')[:50]
+
+    return render(request, "leaderboard/quiz.html", {
+        "quiz": quiz,
+        "leaderboard": leaderboard
+    })
 class RoomCreateView(CreateView):
     model = Room
     form_class = RoomForm
