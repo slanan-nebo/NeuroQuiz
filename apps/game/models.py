@@ -2,12 +2,15 @@ import random
 import string
 from django.db import models
 from django.contrib.auth import get_user_model
+from django.utils import timezone  # Добавляем импорт timezone
 from apps.quiz.models import Quiz, Question, Answer
 
 User = get_user_model()
 
+
 def generate_code(length=6):
     return ''.join(random.choices(string.ascii_uppercase + string.digits, k=length))
+
 
 class Room(models.Model):
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE)
@@ -19,6 +22,7 @@ class Room(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.code})"
+
 
 class GameSession(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -34,12 +38,45 @@ class GameSession(models.Model):
     def __str__(self):
         return f"{self.user} - {self.quiz}"
 
+
 class PlayerAnswer(models.Model):
     session = models.ForeignKey(GameSession, on_delete=models.CASCADE, related_name='answers')
     question = models.ForeignKey(Question, on_delete=models.CASCADE)
     answer = models.ForeignKey(Answer, on_delete=models.CASCADE)
     is_correct = models.BooleanField()
+    response_time = models.FloatField(default=0)  # время ответа в секундах
+    streak_bonus = models.IntegerField(default=0)  # бонус за серию
+    speed_bonus = models.IntegerField(default=0)  # бонус за скорость
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ('session', 'question')
+
+    @property
+    def total_score(self):
+        base_score = 100 if self.is_correct else 0
+        return base_score + self.streak_bonus + self.speed_bonus
+
+
+class RoomState(models.Model):
+    room = models.OneToOneField(Room, on_delete=models.CASCADE, related_name='state')
+    current_question_index = models.IntegerField(default=0)
+    current_state = models.CharField(max_length=20, choices=[
+        ('waiting', 'Ожидание'),
+        ('question', 'Вопрос'),
+        ('pause', 'Пауза'),
+        ('results', 'Результаты'),
+        ('finished', 'Завершено')
+    ], default='waiting')
+    question_start_time = models.DateTimeField(null=True, blank=True)
+    pause_end_time = models.DateTimeField(null=True, blank=True)
+
+    def get_remaining_time(self):
+        if self.current_state == 'question' and self.question_start_time:
+            elapsed = (timezone.now() - self.question_start_time).total_seconds()
+            question = self.room.quiz.questions.all()[self.current_question_index]
+            return max(0, question.time_limit - elapsed)
+        return 0
+
+    def __str__(self):
+        return f"State for {self.room.code}: {self.current_state}"

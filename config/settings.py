@@ -1,7 +1,6 @@
 from pathlib import Path
 import os
 from dotenv import load_dotenv
-import csp
 
 load_dotenv()
 
@@ -24,7 +23,6 @@ INSTALLED_APPS = [
     "apps.game",
     "apps.leaderboard",
     "apps.achievements",
-    "csp",
 ]
 
 MIDDLEWARE = [
@@ -35,15 +33,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    'csp.middleware.CSPMiddleware',
 ]
 # settings.py
-CSP_SCRIPT_SRC = [
-    "'self'",
-    "'wasm-unsafe-eval'",
-    "'inline-speculation-rules'",
-    "'sha256-kPx0AsF0oz2kKiZ875xSvv693TBHkQ/0SkMJZnnNpnQ='"
-]
+
 ROOT_URLCONF = "config.urls"
 
 TEMPLATES = [
@@ -75,14 +67,21 @@ DATABASES = {
 
 AUTH_USER_MODEL = "accounts.User"
 
-# Channels configuration
 ASGI_APPLICATION = "config.asgi.application"
 CHANNEL_LAYERS = {
     "default": {
-        "BACKEND": "channels.layers.InMemoryChannelLayer",
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [("redis", 6379)],  # Используем имя сервиса redis из docker-compose
+        },
     },
 }
 
+# Разрешите все хосты для разработки
+CSRF_TRUSTED_ORIGINS = ['http://localhost:8000', 'http://127.0.0.1:8000']
+
+# Для WebSocket аутентификации
+CHANNELS_WS_PROTOCOLS = ["websocket"]
 # Cache configuration
 CACHES = {
     "default": {

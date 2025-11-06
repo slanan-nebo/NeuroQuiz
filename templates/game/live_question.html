@@ -1,71 +1,230 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Вопрос {{ question_index|add:1 }}{% endblock %}
 {% block content %}
 <div class="card">
-    <h2>Вопрос {{ question_index|add:1 }} из {{ total_questions }}</h2>
+    <div id="question-container" style="display: none;">
+        <h2>Вопрос <span id="question-number">1</span> из <span id="total-questions">{{ total_questions }}</span></h2>
 
-    <div class="timer" data-duration="{{ time_limit }}">{{ time_limit|stringformat:"02d" }}:00</div>
+        <div class="timer" id="timer">30:00</div>
 
-    <h3>{{ question.text }}</h3>
+        <h3 id="question-text"></h3>
 
-    <div class="answers-grid">
-        {% for answer in question.answers.all %}
-        <button class="answer-btn"
-                onclick="sendAnswer({{ answer.id }})"
-                data-answer-id="{{ answer.id }}">
-            {{ answer.text }}
-        </button>
-        {% endfor %}
+        <div class="answers-grid" id="answers-container">
+            <!-- Answers will be populated by JavaScript -->
+        </div>
+
+        <div id="answer-status"></div>
     </div>
+
+    <div id="results-container" style="display: none;">
+        <h2>Результаты вопроса</h2>
+        <div id="correct-answer"></div>
+        <div id="stats"></div>
+        <div id="leaderboard"></div>
+    </div>
+
+    <div id="waiting-container">
+        <h2>Ожидание начала вопроса...</h2>
+    </div>
+
+    {% if is_creator %}
+    <div id="host-controls" style="margin-top: 2rem;">
+        <button id="next-question-btn" class="btn" style="display: none;">
+            Следующий вопрос
+        </button>
+        <button id="show-results-btn" class="btn" style="display: none;">
+            Показать результаты
+        </button>
+    </div>
+    {% endif %}
 </div>
 
 <script>
-    const roomCode = "{{ room.code }}";
-    const questionIndex = {{ question_index }};
+const roomCode = "{{ room.code }}";
+const isCreator = {{ is_creator|yesno:"true,false" }};
+let currentQuestionIndex = 0;
+let questionStartTime = 0;
+let timerInterval = null;
 
-    // WebSocket connection
-    const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
-    const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
-    const socket = new WebSocket(wsPath);
+// WebSocket connection
+const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
+const socket = new WebSocket(wsPath);
 
-    socket.onopen = function(e) {
-        console.log("WebSocket connection established");
-    };
+socket.onopen = function(e) {
+    console.log("WebSocket connection established");
+    socket.send(JSON.stringify({type: 'player_joined'}));
+};
 
-    socket.onmessage = function(e) {
-        const data = JSON.parse(e.data);
+socket.onmessage = function(e) {
+    const data = JSON.parse(e.data);
 
-        if (data.type === 'next_question') {
-            window.location.href = "{% url 'game:live_question' code=room.code idx=0 %}".replace('0', data.question_index);
-        }
-    };
+    switch(data.type) {
+        case 'room_state':
+            handleRoomState(data.room_state);
+            break;
+        case 'room_state_update':
+            handleRoomState(data.room_state);
+            break;
+        case 'question_started':
+            startQuestion(data.question_index);
+            break;
+        case 'question_results':
+            showQuestionResults(data.results);
+            break;
+        case 'player_answered':
+            updatePlayerProgress(data);
+            break;
+        case 'game_finished':
+            gameFinished();
+            break;
+    }
+};
 
-    socket.onclose = function(e) {
-        console.log("WebSocket connection closed");
-    };
+function handleRoomState(roomState) {
+    document.getElementById('waiting-container').style.display = 'none';
+    document.getElementById('question-container').style.display = 'none';
+    document.getElementById('results-container').style.display = 'none';
 
-    function sendAnswer(answerId) {
-        socket.send(JSON.stringify({
-            type: 'answer',
-            answer_id: answerId
-        }));
+    if (roomState.current_state === 'question') {
+        startQuestion(roomState.current_question_index);
+    } else if (roomState.current_state === 'pause') {
+        showQuestionResults(roomState.results);
+    }
+}
 
-        // Disable buttons after answer
-        document.querySelectorAll('.answer-btn').forEach(btn => {
-            btn.disabled = true;
+function startQuestion(questionIndex) {
+    currentQuestionIndex = questionIndex;
+    document.getElementById('question-number').textContent = questionIndex + 1;
+
+    // Загружаем данные вопроса
+    fetch(`/api/questions/${roomCode}/${questionIndex}/`)
+        .then(response => response.json())
+        .then(questionData => {
+            displayQuestion(questionData);
+            startTimer(questionData.time_limit);
         });
+
+    document.getElementById('waiting-container').style.display = 'none';
+    document.getElementById('question-container').style.display = 'block';
+    document.getElementById('results-container').style.display = 'none';
+
+    if (isCreator) {
+        document.getElementById('show-results-btn').style.display = 'inline-block';
+        document.getElementById('next-question-btn').style.display = 'none';
+    }
+}
+
+function displayQuestion(questionData) {
+    document.getElementById('question-text').textContent = questionData.text;
+
+    const answersContainer = document.getElementById('answers-container');
+    answersContainer.innerHTML = '';
+
+    questionData.answers.forEach(answer => {
+        const button = document.createElement('button');
+        button.className = 'answer-btn';
+        button.innerHTML = `
+            <input type="radio" name="answer" value="${answer.id}" style="display: none;">
+            ${answer.text}
+        `;
+        button.onclick = () => selectAnswer(answer.id);
+        answersContainer.appendChild(button);
+    });
+
+    questionStartTime = Date.now();
+}
+
+function startTimer(duration) {
+    if (timerInterval) clearInterval(timerInterval);
+
+    let timeLeft = duration;
+    const timerElement = document.getElementById('timer');
+
+    timerInterval = setInterval(() => {
+        timeLeft--;
+        const minutes = Math.floor(timeLeft / 60);
+        const seconds = timeLeft % 60;
+        timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+        if (timeLeft <= 10) {
+            timerElement.style.color = '#dc3545';
+        }
+
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            autoSubmitAnswer();
+        }
+    }, 1000);
+}
+
+function selectAnswer(answerId) {
+    const responseTime = (Date.now() - questionStartTime) / 1000;
+
+    socket.send(JSON.stringify({
+        type: 'answer',
+        answer_id: answerId,
+        response_time: responseTime
+    }));
+
+    // Блокируем кнопки после ответа
+    document.querySelectorAll('.answer-btn').forEach(btn => {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+    });
+
+    document.getElementById('answer-status').innerHTML =
+        '<p style="color: green;">Ответ принят! Ожидаем результатов...</p>';
+}
+
+function showQuestionResults(results) {
+    document.getElementById('question-container').style.display = 'none';
+    document.getElementById('results-container').style.display = 'block';
+
+    document.getElementById('correct-answer').innerHTML = `
+        <h3>Правильный ответ: ${results.correct_answer}</h3>
+    `;
+
+    document.getElementById('stats').innerHTML = `
+        <p>Правильно ответили: ${results.correct_count} из ${results.total_players}</p>
+    `;
+
+    // Показываем таблицу лидеров
+    const leaderboardHtml = results.leaderboard.map((player, index) => `
+        <div class="leaderboard-item">
+            <span>#${index + 1} ${player.username}</span>
+            <span>${player.score} очков</span>
+        </div>
+    `).join('');
+
+    document.getElementById('leaderboard').innerHTML = leaderboardHtml;
+
+    if (isCreator) {
+        document.getElementById('show-results-btn').style.display = 'none';
+        document.getElementById('next-question-btn').style.display = 'inline-block';
     }
 
-    // Timer completion handler
-    function onTimerComplete() {
-        // Auto-advance to next question or results
-        if ({{ question_index }} < {{ total_questions|add:"-1" }}) {
-            socket.send(JSON.stringify({
-                type: 'next_question',
-                question_index: {{ question_index|add:1 }}
-            }));
+    if (timerInterval) clearInterval(timerInterval);
+}
+
+// Обработчики для кнопок ведущего
+document.getElementById('next-question-btn')?.addEventListener('click', () => {
+    fetch(`/game/room/${roomCode}/next/`, {method: 'POST'});
+});
+
+document.getElementById('show-results-btn')?.addEventListener('click', () => {
+    fetch(`/game/room/${roomCode}/results/`, {method: 'POST'});
+});
+
+function autoSubmitAnswer() {
+    // Автоматически выбираем первый вариант, если время вышло
+    const firstAnswer = document.querySelector('.answer-btn');
+    if (firstAnswer) {
+        const answerId = firstAnswer.querySelector('input')?.value;
+        if (answerId) {
+            selectAnswer(parseInt(answerId));
         }
     }
+}
 </script>
 {% endblock %}
