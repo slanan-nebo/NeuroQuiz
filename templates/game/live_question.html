@@ -193,6 +193,7 @@ function loadQuestionData(questionIndex) {
         });
 }
 
+// В функции displayQuestion обновим создание кнопок:
 function displayQuestion(questionData) {
     document.getElementById('question-text').textContent = questionData.text;
     document.getElementById('question-number').textContent = currentQuestionIndex + 1;
@@ -205,6 +206,8 @@ function displayQuestion(questionData) {
         button.className = 'answer-btn';
         button.textContent = answer.text;
         button.onclick = () => selectAnswer(answer.id);
+        button.disabled = false;  // Убедимся, что кнопки активны
+        button.style.opacity = '1';
         answersContainer.appendChild(button);
     });
 

@@ -20,6 +20,7 @@
         {% if user == quiz.author %}
         <a href="{% url 'quiz:quiz_edit' quiz.pk %}" class="btn btn-success">Редактировать квиз</a>
         <a href="{% url 'quiz:quiz_questions' quiz.pk %}" class="btn">Управление вопросами</a>
+        <a href="{% url 'game:room_create_quiz' quiz.pk %}" class="btn btn-primary">Создать комнату</a>
         <a href="{% url 'quiz:quiz_delete' quiz.pk %}" class="btn btn-danger">Удалить квиз</a>
         {% endif %}
     </div>

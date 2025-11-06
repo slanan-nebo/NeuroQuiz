@@ -16,4 +16,5 @@ urlpatterns = [
     path("api/questions/<str:code>/<int:idx>/", views.api_question_data, name="api_question_data"),
     path("api/room_state/<str:code>/", views.api_room_state, name="api_room_state"),
     path("quiz/<int:quiz_id>/", views.quiz_leaderboard, name="quiz"),
+    path("room/create/quiz/<int:quiz_id>/", views.room_create_from_quiz, name="room_create_quiz"),
 ]

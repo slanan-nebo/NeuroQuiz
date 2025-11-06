@@ -336,11 +336,16 @@ def game_finished(request, code):
     """Страница завершения игры"""
     room = get_object_or_404(Room, code=code)
 
+    # Устанавливаем время завершения для всех сессий в комнате
+    GameSession.objects.filter(
+        room=room,
+        finished_at__isnull=True
+    ).update(finished_at=timezone.now())
+
     return render(request, "game/game_finished.html", {
         "room": room,
         "is_creator": request.user == room.creator
     })
-
 @login_required
 def quiz_leaderboard(request, quiz_id):
     """Лидерборд по конкретному квизу"""
@@ -362,6 +367,28 @@ def quiz_leaderboard(request, quiz_id):
     return render(request, "leaderboard/quiz.html", {
         "quiz": quiz,
         "leaderboard": leaderboard
+    })
+
+
+@login_required
+def room_create_from_quiz(request, quiz_id):
+    """Создание комнаты из конкретного квиза"""
+    quiz = get_object_or_404(Quiz, id=quiz_id, author=request.user)
+
+    if request.method == "POST":
+        form = RoomForm(request.POST)
+        if form.is_valid():
+            room = form.save(commit=False)
+            room.creator = request.user
+            room.quiz = quiz  # Используем выбранный квиз
+            room.save()
+            return redirect("game:room_lobby", code=room.code)
+    else:
+        form = RoomForm(initial={'quiz': quiz, 'name': f"Комната: {quiz.name}"})
+
+    return render(request, "game/room_create.html", {
+        "form": form,
+        "quiz": quiz
     })
 class RoomCreateView(CreateView):
     model = Room

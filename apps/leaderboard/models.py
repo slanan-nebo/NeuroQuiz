@@ -22,3 +22,14 @@ class RoomLeaderboard(models.Model):
 
     class Meta:
         ordering = ["-score"]
+
+class UserTotalScore(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
+    total_score = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-total_score"]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.total_score}"

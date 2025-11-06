@@ -21,7 +21,10 @@
                 <a href="{% url 'leaderboard:global' %}">Лидерборд</a>
                 <a href="{% url 'achievements:my' %}">Мои достижения</a>
                 <span>{{ user.username }} ({{ user.get_role_display }})</span>
-                <a href="{% url 'accounts:logout' %}">Выйти</a>
+                <form method="post" action="{% url 'accounts:logout' %}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Выйти</button>
+                </form>
             {% else %}
                 <a href="{% url 'accounts:login' %}">Войти</a>
                 <a href="{% url 'accounts:signup' %}">Регистрация</a>

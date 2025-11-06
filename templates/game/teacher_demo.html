@@ -174,6 +174,7 @@
 </style>
 
 <script>
+let answersRevealed = false;
 const roomCode = "{{ room.code }}";
 const questionIndex = {{ question_index }};
 const timeLimit = {{ time_limit }};
@@ -234,6 +235,9 @@ function connectWebSocket() {
 // Start the timer
 function startTimer() {
     const timerElement = document.getElementById('timer');
+    if (timerInterval) clearInterval(timerInterval);
+
+    timeLeft = timeLimit;
 
     timerInterval = setInterval(() => {
         timeLeft--;
@@ -248,9 +252,12 @@ function startTimer() {
         if (timeLeft <= 0) {
             clearInterval(timerInterval);
             timerElement.textContent = "00:00";
+
+            // Автоматически показываем правильные ответы
+            showCorrectAnswers();
             showNextQuestionButton();
 
-            // Automatically collect results when time is up
+            // Автоматически собираем результаты
             fetch(`/game/room/${roomCode}/results/`, {
                 method: 'POST',
                 headers: {
@@ -377,12 +384,90 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (finishBtn) {
-        finishBtn.addEventListener('click', () => {
-            if (confirm('Завершить демонстрацию и перейти к результатам?')) {
-                window.location.href = `/game/room/${roomCode}/finished/`;
+    finishBtn.addEventListener('click', () => {
+        if (confirm('Завершить демонстрацию и перейти к результатам?')) {
+            // Отправляем сообщение о завершении игры через WebSocket
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({
+                    type: 'game_finished'
+                }));
             }
-        });
-    }
+            window.location.href = `/game/room/${roomCode}/finished/`;
+        }
+    });
+}
 });
+function showCorrectAnswers() {
+    if (answersRevealed) return;
+
+    document.querySelectorAll('.demo-answer').forEach(answer => {
+        if (answer.classList.contains('correct-answer')) {
+            const badge = answer.querySelector('.correct-badge');
+            if (badge) badge.style.display = 'inline';
+        }
+    });
+
+    const showAnswersBtn = document.getElementById('show-answers-btn');
+    if (showAnswersBtn) showAnswersBtn.style.display = 'none';
+
+    answersRevealed = true;
+}
+
+function startTimer() {
+    const timerElement = document.getElementById('timer');
+    const showAnswersBtn = document.getElementById('show-answers-btn');
+
+    timerInterval = setInterval(() => {
+        timeLeft--;
+        const minutes = Math.floor(timeLeft / 60);
+        const seconds = timeLeft % 60;
+        timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+        if (timeLeft <= 10) {
+            timerElement.classList.add('timer-warning');
+        }
+
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            timerElement.textContent = "00:00";
+
+            // Автоматически показываем ответы при окончании времени
+            showCorrectAnswers();
+            showNextQuestionButton();
+
+            // Собираем результаты
+            fetch(`/game/room/${roomCode}/results/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCSRFToken(),
+                }
+            }).catch(error => console.error('Error fetching results:', error));
+        }
+    }, 1000);
+}
+function showNextQuestionButton() {
+    const nextBtn = document.getElementById('next-question-btn');
+    const finishBtn = document.getElementById('finish-demo-btn');
+
+    // Скрываем обе кнопки сначала
+    if (nextBtn) nextBtn.style.display = 'none';
+    if (finishBtn) finishBtn.style.display = 'none';
+
+    // Показываем соответствующую кнопку
+    const totalQuestions = {{ total_questions }};
+    const currentIndex = {{ question_index }};
+
+    if (currentIndex < totalQuestions - 1) {
+        if (nextBtn) {
+            nextBtn.style.display = 'inline-block';
+            nextBtn.style.animation = 'pulse 2s infinite';
+        }
+    } else {
+        if (finishBtn) {
+            finishBtn.style.display = 'inline-block';
+            finishBtn.style.animation = 'pulse 2s infinite';
+        }
+    }
+}
 </script>
 {% endblock %}

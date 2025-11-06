@@ -2,18 +2,31 @@
 {% block title %}Создать комнату{% endblock %}
 {% block content %}
 <div class="card">
-    <h2>Создать игровую комнату</h2>
+    <h2>
+        {% if quiz %}
+            Создать комнату для квиза: {{ quiz.name }}
+        {% else %}
+            Создать игровую комнату
+        {% endif %}
+    </h2>
+
     <form method="post">
         {% csrf_token %}
         <div class="form-group">
             {{ form.name.label_tag }}
             {{ form.name }}
         </div>
+        {% if not quiz %}
         <div class="form-group">
             {{ form.quiz.label_tag }}
             {{ form.quiz }}
         </div>
+        {% else %}
+        <input type="hidden" name="quiz" value="{{ quiz.id }}">
+        <p><strong>Квиз:</strong> {{ quiz.name }}</p>
+        {% endif %}
         <button type="submit" class="btn">Создать комнату</button>
+        <a href="{% if quiz %}{% url 'quiz:quiz_detail' quiz.id %}{% else %}{% url 'quiz:quiz_list' %}{% endif %}" class="btn">Отмена</a>
     </form>
 </div>
 {% endblock %}
