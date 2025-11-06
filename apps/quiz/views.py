@@ -12,22 +12,8 @@ from .ai_gen import generate_quiz_json
 from apps.game.models import GameSession, PlayerAnswer
 from apps.leaderboard.models import GlobalLeaderboard
 
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from django.urls import reverse_lazy
-from django.views.generic import CreateView, ListView, DetailView, UpdateView
-from django.utils import timezone
-from django.core.cache import cache
-from django.contrib import messages
-from django.forms import modelformset_factory
-
-from .models import Quiz, Question, Answer
-from .forms import GenerateForm, QuizForm, QuestionForm, AnswerForm, QuestionFormSet, AnswerFormSet
-
-
 def index(request):
     return redirect('quiz:quiz_list')
-
 
 class QuizListView(ListView):
     model = Quiz
@@ -37,12 +23,10 @@ class QuizListView(ListView):
     def get_queryset(self):
         return Quiz.objects.filter(public=True)
 
-
 class QuizDetailView(DetailView):
     model = Quiz
     template_name = "quiz/quiz_detail.html"
     context_object_name = "quiz"
-
 
 class QuizCreateView(CreateView):
     model = Quiz
@@ -53,7 +37,6 @@ class QuizCreateView(CreateView):
     def form_valid(self, form):
         form.instance.author = self.request.user
         return super().form_valid(form)
-
 
 @login_required
 def quiz_generate(request):
@@ -98,7 +81,6 @@ def quiz_generate(request):
 
     return render(request, "quiz/generate.html", {"form": form})
 
-
 @login_required
 def play_quiz(request, pk):
     quiz = get_object_or_404(Quiz, pk=pk)
@@ -123,7 +105,6 @@ def play_quiz(request, pk):
 
     request.session['current_session_id'] = session.id
     return redirect("quiz:play_question", idx=0)
-
 
 @login_required
 def play_question(request, idx):
@@ -179,7 +160,6 @@ def play_question(request, idx):
         "time_limit": question.time_limit,
     })
 
-
 @login_required
 def play_result(request):
     session_id = request.session.get('current_session_id')
@@ -202,91 +182,4 @@ def play_result(request):
         "total": total,
         "percent": percent,
         "score": session.score,
-    })
-
-
-class QuizUpdateView(UpdateView):
-    model = Quiz
-    form_class = QuizForm
-    template_name = "quiz/quiz_edit.html"
-    context_object_name = "quiz"
-
-    def get_success_url(self):
-        return reverse_lazy("quiz:quiz_detail", kwargs={"pk": self.object.pk})
-
-    def get_queryset(self):
-        # Пользователь может редактировать только свои квизы
-        return Quiz.objects.filter(author=self.request.user)
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        if self.request.POST:
-            context['question_formset'] = QuestionFormSet(self.request.POST, instance=self.object)
-        else:
-            context['question_formset'] = QuestionFormSet(instance=self.object)
-        return context
-
-    def form_valid(self, form):
-        context = self.get_context_data()
-        question_formset = context['question_formset']
-
-        if question_formset.is_valid():
-            self.object = form.save()
-            question_formset.instance = self.object
-            question_formset.save()
-
-            # Сохраняем ответы для каждого вопроса
-            for question in self.object.questions.all():
-                answer_formset = AnswerFormSet(
-                    self.request.POST,
-                    instance=question,
-                    prefix=f'answers_{question.id}'
-                )
-                if answer_formset.is_valid():
-                    answer_formset.save()
-
-            messages.success(self.request, "Квиз успешно обновлен!")
-            return super().form_valid(form)
-        else:
-            return self.form_invalid(form)
-
-
-@login_required
-def add_questions_to_quiz(request, pk):
-    quiz = get_object_or_404(Quiz, pk=pk, author=request.user)
-
-    QuestionFormSet = modelformset_factory(Question, form=QuestionForm, extra=1)
-    AnswerFormSet = modelformset_factory(Answer, form=AnswerForm, extra=4)
-
-    if request.method == 'POST':
-        question_formset = QuestionFormSet(request.POST, queryset=Question.objects.none())
-
-        if question_formset.is_valid():
-            questions = question_formset.save(commit=False)
-            for question in questions:
-                question.quiz = quiz
-                question.save()
-
-            # Обработка ответов для каждого вопроса
-            for i, question in enumerate(questions):
-                answer_prefix = f'answers_{i}'
-                answer_formset = AnswerFormSet(
-                    request.POST,
-                    queryset=Answer.objects.none(),
-                    prefix=answer_prefix
-                )
-                if answer_formset.is_valid():
-                    answers = answer_formset.save(commit=False)
-                    for answer in answers:
-                        answer.question = question
-                        answer.save()
-
-            messages.success(request, "Вопросы успешно добавлены к квизу!")
-            return redirect('quiz:quiz_detail', pk=quiz.pk)
-    else:
-        question_formset = QuestionFormSet(queryset=Question.objects.none())
-
-    return render(request, 'quiz/add_questions.html', {
-        'quiz': quiz,
-        'question_formset': question_formset,
     })

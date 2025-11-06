@@ -16,8 +16,8 @@ def room_join(request):
         code = request.POST.get("code", "").upper()
         room = get_object_or_404(Room, code=code, is_active=True)
 
-        # Create or get game session for user
-        session, created = GameSession.objects.get_or_create(
+        # Create game session for user
+        GameSession.objects.get_or_create(
             user=request.user,
             room=room,
             quiz=room.quiz,
@@ -46,10 +46,7 @@ def room_start(request, code):
     channel_layer = get_channel_layer()
     async_to_sync(channel_layer.group_send)(
         f"room_{code}",
-        {
-            "type": "game_start",
-            "first_question_url": reverse_lazy("game:live_question", kwargs={"code": code, "idx": 0})
-        }
+        {"type": "game_start"}
     )
 
     return redirect("game:live_question", code=code, idx=0)
@@ -63,15 +60,13 @@ def live_question(request, code, idx):
         return redirect("game:room_lobby", code=code)
 
     question = questions[idx]
-    is_creator = request.user == room.creator
 
     return render(request, "game/live_question.html", {
         "room": room,
         "question": question,
         "question_index": idx,
         "total_questions": len(questions),
-        "time_limit": question.time_limit,
-        "is_creator": is_creator
+        "time_limit": question.time_limit
     })
 
 class RoomCreateView(CreateView):

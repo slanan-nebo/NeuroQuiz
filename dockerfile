@@ -21,8 +21,8 @@ RUN mkdir -p staticfiles media
 RUN python manage.py collectstatic --noinput
 
 # Копирование скрипта ожидания
-COPY wait-for-services.sh /wait-for-services.sh
-RUN chmod +x /wait-for-services.sh
+# COPY wait-for-services.sh /wait-for-services.sh
+# RUN chmod +x /wait-for-services.sh
 
 EXPOSE 8000
 
