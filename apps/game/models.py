@@ -64,19 +64,32 @@ class RoomState(models.Model):
     current_state = models.CharField(max_length=20, choices=[
         ('waiting', 'Ожидание'),
         ('question', 'Вопрос'),
-        ('pause', 'Пауза'),
         ('results', 'Результаты'),
         ('finished', 'Завершено')
     ], default='waiting')
     question_start_time = models.DateTimeField(null=True, blank=True)
-    pause_end_time = models.DateTimeField(null=True, blank=True)
 
-    def get_remaining_time(self):
-        if self.current_state == 'question' and self.question_start_time:
-            elapsed = (timezone.now() - self.question_start_time).total_seconds()
-            question = self.room.quiz.questions.all()[self.current_question_index]
-            return max(0, question.time_limit - elapsed)
-        return 0
+    def get_current_question(self):
+        """Получить текущий вопрос"""
+        questions = self.room.quiz.questions.all()
+        if self.current_question_index < len(questions):
+            return questions[self.current_question_index]
+        return None
+
+    def has_next_question(self):
+        """Есть ли следующий вопрос"""
+        return self.current_question_index + 1 < self.room.quiz.questions.count()
+
+    def move_to_next_question(self):
+        """Перейти к следующему вопросу"""
+        if self.has_next_question():
+            self.current_question_index += 1
+            self.current_state = 'question'
+            self.question_start_time = timezone.now()
+            return True
+        else:
+            self.current_state = 'finished'
+            return False
 
     def __str__(self):
         return f"State for {self.room.code}: {self.current_state}"

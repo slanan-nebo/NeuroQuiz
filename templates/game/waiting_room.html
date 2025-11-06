@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Ожидание начала - {{ room.name }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Комната: {{ room.name }}</h2>
+    <p><strong>Код:</strong> {{ room.code }}</p>
+    <p><strong>Квиз:</strong> {{ room.quiz.name }}</p>
+    
+    <div id="waiting-message" style="text-align: center; padding: 2rem;">
+        <h3>📚 Ожидание начала игры</h3>
+        <p>Учитель скоро начнет игру. Эта страница автоматически обновится, когда игра начнется.</p>
+
+        <div class="loader" style="margin: 2rem 0;">
+            <div style="width: 60px; height: 60px; border: 6px solid #f3f3f3; border-top: 6px solid #667eea; border-radius: 50%; animation: spin 2s linear infinite; display: inline-block;"></div>
+        </div>
+
+        <p><small>Подготовьтесь к игре!</small></p>
+    </div>
+</div>
+
+<style>
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+</style>
+
+<script>
+const roomCode = "{{ room.code }}";
+
+function checkGameState() {
+    fetch(`/game/api/room_state/${roomCode}/`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.current_state === 'question') {
+                window.location.href = `/game/room/${roomCode}/live/`;
+            }
+        })
+        .catch(error => console.error('Error:', error));
+}
+
+// Проверяем состояние каждые 2 секунды
+setInterval(checkGameState, 2000);
+
+// Проверяем сразу при загрузке
+checkGameState();
+</script>
+{% endblock %}

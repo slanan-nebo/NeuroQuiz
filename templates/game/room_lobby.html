@@ -5,25 +5,54 @@
     <h2>Комната: {{ room.name }}</h2>
     <p><strong>Код:</strong> {{ room.code }}</p>
     <p><strong>Квиз:</strong> {{ room.quiz.name }}</p>
+    <p><strong>Вопросов:</strong> {{ room.quiz.questions.count }}</p>
 
     <h3>Участники ({{ players|length }})</h3>
-    <div class="players-list">
+    <div class="players-list" style="margin-bottom: 2rem;">
         {% for player_session in players %}
-        <div class="player-item">
-            {{ player_session.user.username }}
+        <div class="player-item" style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            <strong>{{ player_session.user.username }}</strong>
             {% if player_session.user == room.creator %}
-                <small>(Создатель)</small>
+                <span style="color: #667eea;">(Создатель)</span>
             {% endif %}
         </div>
+        {% empty %}
+        <p>Пока нет участников</p>
         {% endfor %}
     </div>
 
     {% if is_creator %}
-    <div style="margin-top: 2rem;">
-        <a href="{% url 'game:room_start' code=room.code %}" class="btn btn-success">
-            Начать игру
+    <div style="text-align: center; margin-top: 2rem;">
+        <a href="{% url 'game:room_start' code=room.code %}" class="btn btn-success" style="font-size: 1.2rem; padding: 1rem 2rem;">
+            🚀 Начать игру
         </a>
+        <p style="margin-top: 1rem; color: #666;">
+            После начала игры вы попадете на страницу демонстрации вопросов
+        </p>
+    </div>
+    {% else %}
+    <div id="waiting-message">
+        <h3>Ожидание начала игры...</h3>
+        <p>Учитель скоро начнет игру. Приготовьтесь!</p>
     </div>
     {% endif %}
 </div>
+
+{% if not is_creator %}
+<script>
+// Для учеников: автоматическая проверка начала игры
+function checkGameStarted() {
+    fetch(`/game/api/room_state/${"{{ room.code }}"}/`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.current_state === 'question') {
+                window.location.href = `/game/room/${"{{ room.code }}"}/live/`;
+            }
+        });
+}
+
+// Проверяем каждые 3 секунды
+setInterval(checkGameStarted, 3000);
+</script>
+{% endif %}
 {% endblock %}

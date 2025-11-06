@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Демонстрация - {{ room.name }}{% endblock %}
+{% block content %}
+<div class="card">
+    <!-- Добавляем CSRF токен -->
+    <form id="csrf-form" style="display: none;">{% csrf_token %}</form>
+
+    <h2>Демонстрация вопроса</h2>
+    <p><strong>Комната:</strong> {{ room.name }} ({{ room.code }})</p>
+
+    <div id="demo-container">
+        <div class="question-header">
+            <h3>Вопрос <span id="question-number">{{ question_index|add:1 }}</span> из {{ total_questions }}</h3>
+            <div class="timer" id="timer">{{ time_limit|stringformat:"02d" }}:00</div>
+        </div>
+
+        <div class="question-text">
+            <h4>{{ question.text }}</h4>
+        </div>
+
+        <div class="answers-demo">
+            {% for answer in question.answers.all %}
+            <div class="demo-answer {% if answer.is_correct %}correct-answer{% endif %}">
+                <span class="answer-letter">{{ forloop.counter|stringformat:"c"|upper }}.</span>
+                <span class="answer-text">{{ answer.text }}</span>
+                {% if answer.is_correct %}
+                <span class="correct-badge">✓ Правильный</span>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="teacher-controls">
+            <button id="next-question-btn" class="btn btn-success" style="display: none;">
+                Следующий вопрос →
+            </button>
+            <button id="finish-demo-btn" class="btn btn-danger" style="display: none;">
+                Завершить демонстрацию
+            </button>
+        </div>
+
+        <div class="student-progress">
+            <h4>Статистика ответов:</h4>
+            <div id="answers-stats">
+                <p>Ожидание ответов от учеников...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Стили остаются без изменений */
+.question-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid #eee;
+}
+
+.timer {
+    font-size: 2rem;
+    font-weight: bold;
+    color: #667eea;
+    background: #f8f9fa;
+    padding: 0.5rem 1rem;
+    border-radius: 10px;
+    min-width: 100px;
+    text-align: center;
+}
+
+.question-text h4 {
+    font-size: 1.4rem;
+    margin-bottom: 2rem;
+    color: #333;
+    line-height: 1.6;
+}
+
+.answers-demo {
+    margin: 2rem 0;
+}
+
+.demo-answer {
+    padding: 1.5rem;
+    margin: 1rem 0;
+    border: 2px solid #e9ecef;
+    border-radius: 10px;
+    background: white;
+    display: flex;
+    align-items: center;
+    transition: all 0.3s ease;
+}
+
+.demo-answer:hover {
+    border-color: #667eea;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.demo-answer.correct-answer {
+    border-color: #28a745;
+    background: #f8fff9;
+}
+
+.answer-letter {
+    font-weight: bold;
+    color: #667eea;
+    margin-right: 1rem;
+    font-size: 1.2rem;
+}
+
+.answer-text {
+    flex: 1;
+    font-size: 1.1rem;
+}
+
+.correct-badge {
+    background: #28a745;
+    color: white;
+    padding: 0.3rem 0.8rem;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
+.teacher-controls {
+    text-align: center;
+    margin: 2rem 0;
+    padding-top: 2rem;
+    border-top: 2px solid #eee;
+}
+
+.student-progress {
+    background: #f8f9fa;
+    padding: 1.5rem;
+    border-radius: 10px;
+    margin-top: 2rem;
+}
+
+.answer-stat {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    background: white;
+    border-radius: 5px;
+}
+
+.progress-bar {
+    background: #e9ecef;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 0.5rem 0;
+}
+
+.progress-fill {
+    background: #667eea;
+    height: 8px;
+    transition: width 0.3s ease;
+}
+
+.timer-warning {
+    color: #dc3545;
+    animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+</style>
+
+<script>
+const roomCode = "{{ room.code }}";
+const questionIndex = {{ question_index }};
+const timeLimit = {{ time_limit }};
+let timerInterval = null;
+let timeLeft = timeLimit;
+
+// Улучшенная функция получения CSRF токена
+function getCSRFToken() {
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (csrfToken) {
+        return csrfToken.value;
+    }
+    console.error('CSRF token not found');
+    return '';
+}
+
+// WebSocket connection for real-time updates
+const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
+let socket = null;
+
+function connectWebSocket() {
+    socket = new WebSocket(wsPath);
+
+    socket.onopen = function(e) {
+        console.log("WebSocket connection established for teacher demo");
+    };
+
+    socket.onmessage = function(e) {
+        try {
+            const data = JSON.parse(e.data);
+            console.log('Teacher demo message:', data);
+
+            switch(data.type) {
+                case 'player_answered':
+                    updateAnswerStats(data);
+                    break;
+                case 'question_results':
+                    showQuestionResults(data.results);
+                    break;
+            }
+        } catch (error) {
+            console.error('Error parsing WebSocket message:', error);
+        }
+    };
+
+    socket.onclose = function(e) {
+        console.log('WebSocket connection closed');
+        // Пытаемся переподключиться через 2 секунды
+        setTimeout(connectWebSocket, 2000);
+    };
+
+    socket.onerror = function(e) {
+        console.error('WebSocket error:', e);
+    };
+}
+
+// Start the timer
+function startTimer() {
+    const timerElement = document.getElementById('timer');
+
+    timerInterval = setInterval(() => {
+        timeLeft--;
+        const minutes = Math.floor(timeLeft / 60);
+        const seconds = timeLeft % 60;
+        timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+        if (timeLeft <= 10) {
+            timerElement.classList.add('timer-warning');
+        }
+
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            timerElement.textContent = "00:00";
+            showNextQuestionButton();
+
+            // Automatically collect results when time is up
+            fetch(`/game/room/${roomCode}/results/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCSRFToken(),
+                }
+            }).catch(error => console.error('Error fetching results:', error));
+        }
+    }, 1000);
+}
+
+function showNextQuestionButton() {
+    const nextBtn = document.getElementById('next-question-btn');
+    const finishBtn = document.getElementById('finish-demo-btn');
+
+    if (nextBtn) nextBtn.style.display = 'inline-block';
+    if (finishBtn) finishBtn.style.display = 'inline-block';
+
+    // Add pulse animation to draw attention
+    if (nextBtn) nextBtn.style.animation = 'pulse 2s infinite';
+}
+
+function updateAnswerStats(data) {
+    const statsContainer = document.getElementById('answers-stats');
+    if (!statsContainer) return;
+
+    // This would be updated with real data from WebSocket
+    // For now, just show that someone answered
+    statsContainer.innerHTML = `
+        <div class="answer-stat">
+            <span>${data.player} ответил(а)</span>
+            <span>${data.is_correct ? '✓ Правильно' : '✗ Неправильно'}</span>
+        </div>
+    ` + statsContainer.innerHTML;
+}
+
+function showQuestionResults(results) {
+    const statsContainer = document.getElementById('answers-stats');
+    if (!statsContainer) return;
+
+    let statsHTML = `
+        <h5>Итоговая статистика:</h5>
+        <p>Всего ответов: ${results.total_players}</p>
+        <p>Правильных: ${results.correct_count}</p>
+        <p>Неправильных: ${results.incorrect_count}</p>
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: ${(results.correct_count / Math.max(results.total_players, 1)) * 100}%"></div>
+        </div>
+    `;
+
+    // Add leaderboard
+    if (results.leaderboard && results.leaderboard.length > 0) {
+        statsHTML += `<h5>Топ игроков:</h5>`;
+        results.leaderboard.forEach((player, index) => {
+            statsHTML += `
+                <div class="answer-stat">
+                    <span>#${index + 1} ${player.username}</span>
+                    <span>${player.score} очков</span>
+                </div>
+            `;
+        });
+    }
+
+    statsContainer.innerHTML = statsHTML;
+}
+
+// Event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    // Инициализируем WebSocket соединение
+    connectWebSocket();
+
+    // Запускаем таймер
+    startTimer();
+
+    // Назначаем обработчики событий
+    const nextBtn = document.getElementById('next-question-btn');
+    const finishBtn = document.getElementById('finish-demo-btn');
+
+    if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+            fetch(`/game/room/${roomCode}/next/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCSRFToken(),
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.href = `/game/room/${roomCode}/demo/`;
+                } else if (data.status === 'finished') {
+                    window.location.href = `/game/room/${roomCode}/finished/`;
+                }
+            })
+            .catch(error => console.error('Error moving to next question:', error));
+        });
+    }
+
+    if (finishBtn) {
+        finishBtn.addEventListener('click', () => {
+            if (confirm('Завершить демонстрацию и перейти к результатам?')) {
+                window.location.href = `/game/room/${roomCode}/finished/`;
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

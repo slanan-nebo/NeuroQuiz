@@ -2,15 +2,26 @@
 {% load static %}
 {% block content %}
 <div class="card">
+    <form id="csrf-form" style="display: none;">{% csrf_token %}</form>
+
+    <div id="waiting-container">
+        <h2>Ожидание начала вопроса...</h2>
+        <p>Учитель скоро запустит вопрос. Приготовьтесь!</p>
+    </div>
+
     <div id="question-container" style="display: none;">
         <h2>Вопрос <span id="question-number">1</span> из <span id="total-questions">{{ total_questions }}</span></h2>
 
         <div class="timer" id="timer">30:00</div>
 
-        <h3 id="question-text"></h3>
+        <h3 id="question-text">{{ question.text }}</h3>
 
         <div class="answers-grid" id="answers-container">
-            <!-- Answers will be populated by JavaScript -->
+            {% for answer in question.answers.all %}
+            <button class="answer-btn" data-answer-id="{{ answer.id }}">
+                {{ answer.text }}
+            </button>
+            {% endfor %}
         </div>
 
         <div id="answer-status"></div>
@@ -22,101 +33,169 @@
         <div id="stats"></div>
         <div id="leaderboard"></div>
     </div>
-
-    <div id="waiting-container">
-        <h2>Ожидание начала вопроса...</h2>
-    </div>
-
-    {% if is_creator %}
-    <div id="host-controls" style="margin-top: 2rem;">
-        <button id="next-question-btn" class="btn" style="display: none;">
-            Следующий вопрос
-        </button>
-        <button id="show-results-btn" class="btn" style="display: none;">
-            Показать результаты
-        </button>
-    </div>
-    {% endif %}
 </div>
 
 <script>
 const roomCode = "{{ room.code }}";
-const isCreator = {{ is_creator|yesno:"true,false" }};
-let currentQuestionIndex = 0;
+let currentQuestionIndex = {{ room_state.current_question_index }};
 let questionStartTime = 0;
 let timerInterval = null;
+let socket = null;
+let reconnectAttempts = 0;
+const maxReconnectAttempts = 5;
 
-// WebSocket connection
-const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
-const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
-const socket = new WebSocket(wsPath);
+function getCSRFToken() {
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
+    return csrfToken ? csrfToken.value : '';
+}
 
-socket.onopen = function(e) {
-    console.log("WebSocket connection established");
-    socket.send(JSON.stringify({type: 'player_joined'}));
-};
-
-socket.onmessage = function(e) {
-    const data = JSON.parse(e.data);
-
-    switch(data.type) {
-        case 'room_state':
-            handleRoomState(data.room_state);
-            break;
-        case 'room_state_update':
-            handleRoomState(data.room_state);
-            break;
-        case 'question_started':
-            startQuestion(data.question_index);
-            break;
-        case 'question_results':
-            showQuestionResults(data.results);
-            break;
-        case 'player_answered':
-            updatePlayerProgress(data);
-            break;
-        case 'game_finished':
-            gameFinished();
-            break;
+function connectWebSocket() {
+    if (reconnectAttempts >= maxReconnectAttempts) {
+        console.error('Max reconnection attempts reached');
+        document.getElementById('answer-status').innerHTML =
+            '<p style="color: red;">Ошибка соединения. Пожалуйста, обновите страницу.</p>';
+        return;
     }
-};
+
+    const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+    const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
+
+    console.log('Connecting to WebSocket:', wsPath);
+
+    socket = new WebSocket(wsPath);
+
+    socket.onopen = function(e) {
+        console.log("WebSocket connection established successfully");
+        reconnectAttempts = 0;
+        updateInterface('{{ room_state.current_state }}');
+
+        // Запрашиваем текущее состояние
+        setTimeout(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({type: 'get_room_state'}));
+            }
+        }, 1000);
+    };
+
+    socket.onmessage = function(e) {
+        try {
+            const data = JSON.parse(e.data);
+            console.log('WebSocket message received:', data);
+
+            switch(data.type) {
+                case 'room_state':
+                case 'room_state_update':
+                    handleRoomState(data.room_state);
+                    break;
+                case 'game_started':
+                    handleGameStarted(data);
+                    break;
+                case 'question_started':
+                    handleQuestionStarted(data);
+                    break;
+                case 'question_results':
+                    handleQuestionResults(data);
+                    break;
+                case 'game_finished':
+                    handleGameFinished();
+                    break;
+                case 'player_answered':
+                    // Игнорируем для учеников
+                    break;
+            }
+        } catch (error) {
+            console.error('Error parsing WebSocket message:', error);
+        }
+    };
+
+    socket.onclose = function(e) {
+        console.log('WebSocket connection closed:', e.code, e.reason);
+
+        if (e.code !== 1000 && reconnectAttempts < maxReconnectAttempts) {
+            reconnectAttempts++;
+            console.log(`Attempting to reconnect... (${reconnectAttempts}/${maxReconnectAttempts})`);
+            setTimeout(connectWebSocket, 2000 * reconnectAttempts);
+        }
+    };
+
+    socket.onerror = function(e) {
+        console.error('WebSocket error:', e);
+    };
+}
 
 function handleRoomState(roomState) {
+    if (roomState && roomState.current_state) {
+        updateInterface(roomState.current_state);
+
+        if (roomState.current_state === 'question') {
+            loadQuestionData(roomState.current_question_index);
+        }
+    }
+}
+
+function handleGameStarted(data) {
+    window.location.reload();
+}
+
+function handleQuestionStarted(data) {
+    currentQuestionIndex = data.question_index;
+    updateInterface('question');
+    loadQuestionData(currentQuestionIndex);
+}
+
+function handleQuestionResults(data) {
+    showQuestionResults(data.results);
+}
+
+function handleGameFinished() {
+    window.location.href = `/game/room/${roomCode}/finished/`;
+}
+
+function updateInterface(state) {
     document.getElementById('waiting-container').style.display = 'none';
     document.getElementById('question-container').style.display = 'none';
     document.getElementById('results-container').style.display = 'none';
 
-    if (roomState.current_state === 'question') {
-        startQuestion(roomState.current_question_index);
-    } else if (roomState.current_state === 'pause') {
-        showQuestionResults(roomState.results);
+    switch(state) {
+        case 'waiting':
+            document.getElementById('waiting-container').style.display = 'block';
+            break;
+        case 'question':
+            document.getElementById('question-container').style.display = 'block';
+            break;
+        case 'results':
+            document.getElementById('results-container').style.display = 'block';
+            break;
+    }
+
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
     }
 }
 
-function startQuestion(questionIndex) {
-    currentQuestionIndex = questionIndex;
-    document.getElementById('question-number').textContent = questionIndex + 1;
-
-    // Загружаем данные вопроса
-    fetch(`/api/questions/${roomCode}/${questionIndex}/`)
-        .then(response => response.json())
+function loadQuestionData(questionIndex) {
+    fetch(`/game/api/questions/${roomCode}/${questionIndex}/`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        })
         .then(questionData => {
             displayQuestion(questionData);
             startTimer(questionData.time_limit);
+        })
+        .catch(error => {
+            console.error('Error loading question:', error);
+            document.getElementById('answer-status').innerHTML =
+                '<p style="color: red;">Ошибка загрузки вопроса</p>';
         });
-
-    document.getElementById('waiting-container').style.display = 'none';
-    document.getElementById('question-container').style.display = 'block';
-    document.getElementById('results-container').style.display = 'none';
-
-    if (isCreator) {
-        document.getElementById('show-results-btn').style.display = 'inline-block';
-        document.getElementById('next-question-btn').style.display = 'none';
-    }
 }
 
 function displayQuestion(questionData) {
     document.getElementById('question-text').textContent = questionData.text;
+    document.getElementById('question-number').textContent = currentQuestionIndex + 1;
 
     const answersContainer = document.getElementById('answers-container');
     answersContainer.innerHTML = '';
@@ -124,15 +203,13 @@ function displayQuestion(questionData) {
     questionData.answers.forEach(answer => {
         const button = document.createElement('button');
         button.className = 'answer-btn';
-        button.innerHTML = `
-            <input type="radio" name="answer" value="${answer.id}" style="display: none;">
-            ${answer.text}
-        `;
+        button.textContent = answer.text;
         button.onclick = () => selectAnswer(answer.id);
         answersContainer.appendChild(button);
     });
 
     questionStartTime = Date.now();
+    document.getElementById('answer-status').innerHTML = '';
 }
 
 function startTimer(duration) {
@@ -159,28 +236,36 @@ function startTimer(duration) {
 }
 
 function selectAnswer(answerId) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        document.getElementById('answer-status').innerHTML =
+            '<p style="color: red;">Нет соединения. Ответ не отправлен.</p>';
+        return;
+    }
+
     const responseTime = (Date.now() - questionStartTime) / 1000;
 
-    socket.send(JSON.stringify({
-        type: 'answer',
-        answer_id: answerId,
-        response_time: responseTime
-    }));
+    try {
+        socket.send(JSON.stringify({
+            type: 'answer',
+            answer_id: answerId,
+            response_time: responseTime
+        }));
 
-    // Блокируем кнопки после ответа
-    document.querySelectorAll('.answer-btn').forEach(btn => {
-        btn.disabled = true;
-        btn.style.opacity = '0.6';
-    });
+        document.querySelectorAll('.answer-btn').forEach(btn => {
+            btn.disabled = true;
+            btn.style.opacity = '0.6';
+        });
 
-    document.getElementById('answer-status').innerHTML =
-        '<p style="color: green;">Ответ принят! Ожидаем результатов...</p>';
+        document.getElementById('answer-status').innerHTML =
+            '<p style="color: green;">Ответ принят! Ожидаем результатов...</p>';
+    } catch (error) {
+        console.error('Error sending answer:', error);
+        document.getElementById('answer-status').innerHTML =
+            '<p style="color: red;">Ошибка отправки ответа</p>';
+    }
 }
 
 function showQuestionResults(results) {
-    document.getElementById('question-container').style.display = 'none';
-    document.getElementById('results-container').style.display = 'block';
-
     document.getElementById('correct-answer').innerHTML = `
         <h3>Правильный ответ: ${results.correct_answer}</h3>
     `;
@@ -189,42 +274,27 @@ function showQuestionResults(results) {
         <p>Правильно ответили: ${results.correct_count} из ${results.total_players}</p>
     `;
 
-    // Показываем таблицу лидеров
-    const leaderboardHtml = results.leaderboard.map((player, index) => `
-        <div class="leaderboard-item">
-            <span>#${index + 1} ${player.username}</span>
-            <span>${player.score} очков</span>
-        </div>
-    `).join('');
-
-    document.getElementById('leaderboard').innerHTML = leaderboardHtml;
-
-    if (isCreator) {
-        document.getElementById('show-results-btn').style.display = 'none';
-        document.getElementById('next-question-btn').style.display = 'inline-block';
+    if (results.leaderboard) {
+        const leaderboardHtml = results.leaderboard.map((player, index) => `
+            <div class="leaderboard-item">
+                <span>#${index + 1} ${player.username}</span>
+                <span>${player.score} очков</span>
+            </div>
+        `).join('');
+        document.getElementById('leaderboard').innerHTML = leaderboardHtml;
     }
-
-    if (timerInterval) clearInterval(timerInterval);
 }
-
-// Обработчики для кнопок ведущего
-document.getElementById('next-question-btn')?.addEventListener('click', () => {
-    fetch(`/game/room/${roomCode}/next/`, {method: 'POST'});
-});
-
-document.getElementById('show-results-btn')?.addEventListener('click', () => {
-    fetch(`/game/room/${roomCode}/results/`, {method: 'POST'});
-});
 
 function autoSubmitAnswer() {
-    // Автоматически выбираем первый вариант, если время вышло
     const firstAnswer = document.querySelector('.answer-btn');
     if (firstAnswer) {
-        const answerId = firstAnswer.querySelector('input')?.value;
-        if (answerId) {
-            selectAnswer(parseInt(answerId));
-        }
+        firstAnswer.click();
     }
 }
+
+// Инициализация при загрузке страницы
+document.addEventListener('DOMContentLoaded', function() {
+    connectWebSocket();
+});
 </script>
 {% endblock %}
