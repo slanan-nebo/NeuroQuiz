@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Мои достижения{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Мои достижения</h2>
+
+    {% if achievements %}
+        <div class="achievements-list">
+            {% for user_achievement in achievements %}
+            <div class="achievement">
+                <div class="achievement-icon">
+                    {% if user_achievement.achievement.icon %}
+                        <img src="{{ user_achievement.achievement.icon.url }}" alt="{{ user_achievement.achievement.name }}" width="50">
+                    {% else %}
+                        <div style="width: 50px; height: 50px; background: #667eea; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 1.5rem;">🏆</div>
+                    {% endif %}
+                </div>
+                <div class="achievement-info">
+                    <h3>{{ user_achievement.achievement.name }}</h3>
+                    <p>{{ user_achievement.achievement.description }}</p>
+                    <small>Получено: {{ user_achievement.earned_at|date:"d.m.Y H:i" }}</small>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p>У вас пока нет достижений. Пройдите квизы, чтобы получить их!</p>
+    {% endif %}
+</div>
+{% endblock %}

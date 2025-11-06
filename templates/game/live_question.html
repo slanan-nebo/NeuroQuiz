@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Вопрос {{ question_index|add:1 }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Вопрос {{ question_index|add:1 }} из {{ total_questions }}</h2>
+
+    <div class="timer" id="question-timer">{{ time_limit|stringformat:"02d" }}:00</div>
+
+    <h3>{{ question.text }}</h3>
+
+    <div class="answers-grid">
+        {% for answer in question.answers.all %}
+        <button class="answer-btn"
+                onclick="sendAnswer({{ answer.id }})"
+                data-answer-id="{{ answer.id }}">
+            {{ answer.text }}
+        </button>
+        {% endfor %}
+    </div>
+
+    {% if is_creator %}
+    <div style="margin-top: 1rem;">
+        <button onclick="manualNextQuestion()" class="btn">Следующий вопрос</button>
+    </div>
+    {% endif %}
+</div>
+
+<script src="{% static 'js/game_websocket.js' %}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        initializeGame(
+            "{{ room.code }}",
+            {{ question_index }},
+            {{ total_questions }},
+            {{ time_limit }},
+            {% if is_creator %}true{% else %}false{% endif %},
+            "{% url 'game:live_question' code=room.code idx=0 %}",
+            "{% url 'game:room_lobby' code=room.code %}"
+        );
+    });
+</script>
+{% endblock %}

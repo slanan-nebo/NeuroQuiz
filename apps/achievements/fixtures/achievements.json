@@ -1,0 +1,52 @@
+[
+  {
+    "model": "achievements.achievement",
+    "pk": 1,
+    "fields": {
+      "name": "Первый шаг",
+      "description": "Пройден первый квиз",
+      "code": "first_quiz",
+      "manual": false
+    }
+  },
+  {
+    "model": "achievements.achievement",
+    "pk": 2,
+    "fields": {
+      "name": "Марафонец",
+      "description": "Пройдено 10 квизов",
+      "code": "ten_quizzes",
+      "manual": false
+    }
+  },
+  {
+    "model": "achievements.achievement",
+    "pk": 3,
+    "fields": {
+      "name": "Быстрый",
+      "description": "Квиз пройден меньше чем за 60 секунд",
+      "code": "speed_demon",
+      "manual": false
+    }
+  },
+  {
+    "model": "achievements.achievement",
+    "pk": 4,
+    "fields": {
+      "name": "Идеалист",
+      "description": "100 % правильных ответов в квизе",
+      "code": "perfect",
+      "manual": false
+    }
+  },
+  {
+    "model": "achievements.achievement",
+    "pk": 5,
+    "fields": {
+      "name": "Учитель",
+      "description": "Создано 5 квизов",
+      "code": "teacher_5",
+      "manual": false
+    }
+  }
+]

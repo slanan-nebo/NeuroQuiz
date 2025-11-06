@@ -1,0 +1,14 @@
+Django~=5.0.6
+channels==4.0.0
+channels-redis==4.1.0
+daphne==4.0.0
+redis==5.0.1
+psycopg2-binary==2.9.7
+dj-database-url==0.5.0
+whitenoise==6.6.0
+openai==1.35.3
+requests==2.31.0
+asgiref~=3.10.0
+python-dotenv~=1.0.1
+Pillow
+django-redis==5.4.0

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Глобальный лидерборд{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Глобальный лидерборд</h2>
+
+    <div class="leaderboard">
+        {% for entry in board %}
+        <div class="leaderboard-item">
+            <div class="leaderboard-user">
+                <span class="leaderboard-rank">#{{ forloop.counter }}</span>
+                {{ entry.user.username }} - {{ entry.quiz.name }}
+            </div>
+            <div class="leaderboard-score">{{ entry.score }} очков</div>
+        </div>
+        {% empty %}
+        <p>Пока нет результатов в лидерборде.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
