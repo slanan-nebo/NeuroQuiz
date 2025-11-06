@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Вопрос {{ question_index|add:1 }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Вопрос {{ question_index|add:1 }} из {{ total_questions }}</h2>
+
+    <div class="timer" data-duration="{{ time_limit }}">{{ time_limit|stringformat:"02d" }}:00</div>
+
+    <h3>{{ question.text }}</h3>
+
+    <div class="answers-grid">
+        {% for answer in question.answers.all %}
+        <button class="answer-btn"
+                onclick="sendAnswer({{ answer.id }})"
+                data-answer-id="{{ answer.id }}">
+            {{ answer.text }}
+        </button>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+    const roomCode = "{{ room.code }}";
+    const questionIndex = {{ question_index }};
+
+    // WebSocket connection
+    const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+    const wsPath = wsScheme + '://' + window.location.host + '/ws/room/' + roomCode + '/';
+    const socket = new WebSocket(wsPath);
+
+    socket.onopen = function(e) {
+        console.log("WebSocket connection established");
+    };
+
+    socket.onmessage = function(e) {
+        const data = JSON.parse(e.data);
+
+        if (data.type === 'next_question') {
+            window.location.href = "{% url 'game:live_question' code=room.code idx=0 %}".replace('0', data.question_index);
+        }
+    };
+
+    socket.onclose = function(e) {
+        console.log("WebSocket connection closed");
+    };
+
+    function sendAnswer(answerId) {
+        socket.send(JSON.stringify({
+            type: 'answer',
+            answer_id: answerId
+        }));
+
+        // Disable buttons after answer
+        document.querySelectorAll('.answer-btn').forEach(btn => {
+            btn.disabled = true;
+        });
+    }
+
+    // Timer completion handler
+    function onTimerComplete() {
+        // Auto-advance to next question or results
+        if ({{ question_index }} < {{ total_questions|add:"-1" }}) {
+            socket.send(JSON.stringify({
+                type: 'next_question',
+                question_index: {{ question_index|add:1 }}
+            }));
+        }
+    }
+</script>
+{% endblock %}

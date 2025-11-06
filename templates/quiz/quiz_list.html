@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Квизы{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Доступные квизы</h2>
+
+    {% if user.is_authenticated and user.role == 'teacher' %}
+    <div style="margin-bottom: 2rem;">
+        <a href="{% url 'quiz:quiz_create' %}" class="btn">Создать квиз</a>
+        <a href="{% url 'quiz:quiz_generate' %}" class="btn">Сгенерировать квиз ИИ</a>
+    </div>
+    {% endif %}
+
+    <div class="quiz-list">
+        {% for quiz in quizzes %}
+        <div class="quiz-item">
+            <h3>{{ quiz.name }}</h3>
+            <p>{{ quiz.description|truncatewords:30 }}</p>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <small>Вопросов: {{ quiz.questions.count }} | Время: {{ quiz.time_per_question }}с</small>
+                </div>
+                <div>
+                    <a href="{% url 'quiz:quiz_detail' quiz.pk %}" class="btn">Подробнее</a>
+                    {% if user.is_authenticated %}
+                    <a href="{% url 'quiz:play_quiz' quiz.pk %}" class="btn btn-success">Играть</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <p>Пока нет доступных квизов.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

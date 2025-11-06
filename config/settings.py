@@ -1,6 +1,7 @@
 from pathlib import Path
 import os
 from dotenv import load_dotenv
+import csp
 
 load_dotenv()
 
@@ -23,6 +24,7 @@ INSTALLED_APPS = [
     "apps.game",
     "apps.leaderboard",
     "apps.achievements",
+    "csp",
 ]
 
 MIDDLEWARE = [
@@ -33,8 +35,15 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    'csp.middleware.CSPMiddleware',
 ]
-
+# settings.py
+CSP_SCRIPT_SRC = [
+    "'self'",
+    "'wasm-unsafe-eval'",
+    "'inline-speculation-rules'",
+    "'sha256-kPx0AsF0oz2kKiZ875xSvv693TBHkQ/0SkMJZnnNpnQ='"
+]
 ROOT_URLCONF = "config.urls"
 
 TEMPLATES = [

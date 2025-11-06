@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.name }}{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>{{ quiz.name }}</h2>
+    <p>{{ quiz.description }}</p>
+
+    <div style="margin: 1rem 0;">
+        <p><strong>Автор:</strong> {{ quiz.author.username }}</p>
+        <p><strong>Количество вопросов:</strong> {{ quiz.questions.count }}</p>
+        <p><strong>Время на вопрос:</strong> {{ quiz.time_per_question }} секунд</p>
+    </div>
+
+    {% if user.is_authenticated %}
+    <a href="{% url 'quiz:play_quiz' quiz.pk %}" class="btn">Начать квиз</a>
+    {% endif %}
+</div>
+
+{% if quiz.questions.all %}
+<div class="card">
+    <h3>Вопросы:</h3>
+    {% for question in quiz.questions.all %}
+    <div style="margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #eee;">
+        <h4>Вопрос {{ forloop.counter }}: {{ question.text }}</h4>
+        <div style="margin-left: 1rem;">
+            {% for answer in question.answers.all %}
+            <div style="color: {% if answer.is_correct %}#28a745{% else %}#666{% endif %};">
+                {{ forloop.counter }}. {{ answer.text }}
+                {% if answer.is_correct %} ✓{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
